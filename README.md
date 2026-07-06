@@ -1,5 +1,5 @@
 # Travel Map Maker
-
+ 
 A single-file web app for creating an image of your world travels: click the
 countries (and individual US states) you've visited, then download the result
 as a 1920×1080 PNG.
