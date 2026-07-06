@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travel Map Maker</title>
+<style>
+  :root {
+    --sidebar-bg: #1d2733;
+    --sidebar-fg: #e8edf2;
+    --sidebar-muted: #8fa1b3;
+    --accent: #2a9d8f;
+    --panel: #27333f;
+    --panel-hover: #303e4d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; overflow: hidden; background: #fff;
+  }
+  /* ---------- Sidebar ---------- */
+  aside {
+    width: 320px; min-width: 320px; height: 100vh; display: flex; flex-direction: column;
+    background: var(--sidebar-bg); color: var(--sidebar-fg);
+  }
+  .side-head { padding: 18px 18px 12px; }
+  .side-head h1 { font-size: 17px; font-weight: 700; letter-spacing: .3px; display: flex; align-items: center; gap: 8px; }
+  .side-head h1 .globe { font-size: 20px; }
+  .side-head p { font-size: 12px; color: var(--sidebar-muted); margin-top: 4px; line-height: 1.4; }
+  .side-section { padding: 10px 18px; }
+  .side-section label.lbl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--sidebar-muted); margin-bottom: 6px; }
+  input[type=text], input[type=search] {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a4a5c;
+    background: var(--panel); color: var(--sidebar-fg); font-size: 13px; outline: none;
+  }
+  input[type=text]:focus, input[type=search]:focus { border-color: var(--accent); }
+  /* color row */
+  .color-row { display: flex; gap: 14px; }
+  .color-item { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--sidebar-muted); }
+  .color-item input[type=color] {
+    width: 44px; height: 30px; border: 1px solid #3a4a5c; border-radius: 6px; background: var(--panel); cursor: pointer; padding: 2px;
+  }
+  .swatches { display: flex; gap: 6px; margin-top: 8px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+  .swatch:hover { transform: scale(1.12); }
+  /* tabs */
+  .tabs { display: flex; gap: 6px; padding: 0 18px; margin-top: 6px; }
+  .tab {
+    flex: 1; text-align: center; padding: 7px 0; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    background: var(--panel); border-radius: 8px 8px 0 0; color: var(--sidebar-muted); user-select: none;
+  }
+  .tab.active { background: var(--panel-hover); color: var(--sidebar-fg); box-shadow: inset 0 -2px 0 var(--accent); }
+  .list-wrap { flex: 1; overflow-y: auto; margin: 0 18px 10px; background: var(--panel-hover); border-radius: 0 0 8px 8px; }
+  .list-wrap::-webkit-scrollbar { width: 8px; }
+  .list-wrap::-webkit-scrollbar-thumb { background: #46586c; border-radius: 4px; }
+  ul.place-list { list-style: none; }
+  ul.place-list li {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; user-select: none;
+  }
+  ul.place-list li:hover { background: #3a4a5c; }
+  ul.place-list li .dot {
+    width: 12px; height: 12px; border-radius: 3px; background: #4a5a6c; flex: none;
+  }
+  ul.place-list li.visited .dot { background: var(--visited-color, #2a9d8f); }
+  ul.place-list li.visited { color: #fff; font-weight: 600; }
+  .stats { padding: 10px 18px; font-size: 13px; color: var(--sidebar-fg); background: #16202b; }
+  .stats b { color: var(--accent); font-size: 15px; }
+  .btn-row { display: flex; gap: 8px; padding: 12px 18px 16px; background: #16202b; }
+  button {
+    flex: 1; padding: 10px 0; border: none; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  #downloadBtn { background: var(--accent); color: #fff; }
+  #downloadBtn:hover { filter: brightness(1.1); }
+  #resetBtn { background: #3a4a5c; color: var(--sidebar-fg); flex: 0 0 90px; }
+  #resetBtn:hover { background: #4a5a6c; }
+  /* ---------- Map area ---------- */
+  main { flex: 1; position: relative; height: 100vh; overflow: hidden; }
+  #map { width: 100%; height: 100%; }
+  #map svg { display: block; width: 100%; height: 100%; }
+  .country, .state { cursor: pointer; }
+  .country:hover, .state:hover { fill-opacity: .75; }
+  #tooltip {
+    position: absolute; pointer-events: none; background: rgba(20,28,36,.92); color: #fff;
+    font-size: 12.5px; padding: 5px 10px; border-radius: 6px; opacity: 0; transition: opacity .12s;
+    white-space: nowrap; z-index: 10;
+  }
+  .map-hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,28,36,.75); color: #dfe8f0; font-size: 12px; padding: 6px 14px; border-radius: 20px;
+    pointer-events: none;
+  }
+  .mode-toggle {
+    position: absolute; top: 14px; left: 14px; display: flex; gap: 2px;
+    background: rgba(20,28,36,.8); border-radius: 10px; padding: 3px;
+  }
+  .mode-btn {
+    flex: none; padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    background: transparent; color: #aebccb;
+  }
+  .mode-btn:hover { color: #fff; }
+  .mode-btn.active { background: var(--accent); color: #fff; }
+  #zoomReset {
+    position: absolute; top: 14px; right: 14px; flex: none; width: 38px; height: 38px; padding: 0;
+    background: rgba(20,28,36,.8); color: #fff; border-radius: 8px; font-size: 17px;
+  }
+  #zoomReset:hover { background: rgba(20,28,36,1); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="side-head">
+    <h1><span class="globe">&#127758;</span> Travel Map Maker</h1>
+    <p>Click countries and US states you've visited, then download your map as an image.</p>
+  </div>
+
+  <div class="side-section">
+    <label class="lbl" for="titleInput">Map title</label>
+    <input type="text" id="titleInput" maxlength="60" value="My Travel Map">
+  </div>
+
+  <div class="side-section">
+    <label class="lbl">Colors</label>
+    <div class="color-row">
+      <div class="color-item"><input type="color" id="visitedColor" value="#2a9d8f">Visited</div>
+      <div class="color-item"><input type="color" id="landColor" value="#e3e8ee">Land</div>
+      <div class="color-item"><input type="color" id="oceanColor" value="#eaf4fb">Ocean</div>
+    </div>
+    <div class="swatches" id="swatches"></div>
+  </div>
+
+  <div class="side-section">
+    <input type="search" id="searchInput" placeholder="Search countries &amp; states&hellip;">
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="countries">Countries</div>
+    <div class="tab" data-tab="states">US States</div>
+  </div>
+  <div class="list-wrap">
+    <ul class="place-list" id="placeList"></ul>
+  </div>
+
+  <div class="stats" id="stats"></div>
+  <div class="btn-row">
+    <button id="downloadBtn">&#11015; Download PNG</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+</aside>
+
+<main>
+  <div id="map"></div>
+  <div id="tooltip"></div>
+  <div class="mode-toggle">
+    <button class="mode-btn" data-mode="flat">&#128506; Flat map</button>
+    <button class="mode-btn" data-mode="globe">&#127760; Globe</button>
+  </div>
+  <div class="map-hint" id="mapHint"></div>
+  <button id="zoomReset" title="Reset view">&#8962;</button>
+</main>
+
+<script>__D3__</script>
+<script>__TOPOJSON__</script>
+<script id="world-data" type="application/json">__WORLD__</script>
+<script id="states-data" type="application/json">__STATES__</script>
+<script id="continent-data" type="application/json">__CONTINENTS__</script>
+<script>
+(function () {
+  "use strict";
+
+  /* ---------------- Data ---------------- */
+  const world = JSON.parse(document.getElementById("world-data").textContent);
+  const statesGeo = JSON.parse(document.getElementById("states-data").textContent);
+  const CONTINENT = JSON.parse(document.getElementById("continent-data").textContent);
+
+  const USA_ID = "840";
+  const countries = topojson.feature(world, world.objects.countries).features;
+  // Puerto Rico exists in the world layer already; keep the state layer to the 50 states + DC.
+  const states = statesGeo.features.filter(f => f.id !== "72");
+
+  // d3 uses spherical winding: a ring wound the RFC 7946 way encloses the whole
+  // sphere minus the shape. The states file mixes winding directions within a
+  // single MultiPolygon, so each ring must be checked and rewound individually
+  // (exterior rings small, holes cover the rest of the sphere).
+  function rewind(features) {
+    const HEMISPHERE = 2 * Math.PI;
+    for (const f of features) {
+      const g = f.geometry;
+      const polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+      for (const rings of polys) {
+        rings.forEach((ring, i) => {
+          const area = d3.geoArea({ type: "Polygon", coordinates: [ring] });
+          if ((i === 0 && area > HEMISPHERE) || (i > 0 && area < HEMISPHERE)) ring.reverse();
+        });
+      }
+    }
+  }
+  rewind(states); // world-atlas topology is already d3-friendly
+
+  const countryKey = f => "c" + (f.id != null ? f.id : f.properties.name);
+  const stateKey = f => "s" + f.id;
+
+  /* ---------------- App state ---------------- */
+  const STORAGE = "travel-map-maker-v1";
+  const app = {
+    visitedCountries: new Set(),
+    visitedStates: new Set(),
+    colors: { visited: "#2a9d8f", land: "#e3e8ee", ocean: "#eaf4fb" },
+    title: "My Travel Map",
+    tab: "countries",
+    mode: "flat",                 // "flat" | "globe"
+    globe: { rot: [0, 0], k: 1 }  // orthographic rotation [lambda, phi] and zoom
+  };
+
+  function save() {
+    localStorage.setItem(STORAGE, JSON.stringify({
+      vc: [...app.visitedCountries],
+      vs: [...app.visitedStates],
+      colors: app.colors,
+      title: app.title,
+      mode: app.mode,
+      globe: app.globe
+    }));
+  }
+  let saveTimer;
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      app.visitedCountries = new Set(d.vc || []);
+      app.visitedStates = new Set(d.vs || []);
+      if (d.colors) Object.assign(app.colors, d.colors);
+      if (d.title) app.title = d.title;
+      if (d.mode === "globe" || d.mode === "flat") app.mode = d.mode;
+      if (d.globe && Array.isArray(d.globe.rot)) Object.assign(app.globe, d.globe);
+    } catch (e) { /* corrupt storage — start fresh */ }
+  }
+  load();
+
+  /* ---------------- Map ---------------- */
+  const VB_W = 1000, VB_H = 540;
+  const GLOBE_BACKDROP = "#eef2f6";
+  const countriesFC = { type: "FeatureCollection", features: countries };
+
+  const flatProjection = d3.geoNaturalEarth1();
+  flatProjection.fitSize([VB_W, VB_H], countriesFC);
+
+  const GLOBE_BASE = Math.min(VB_W, VB_H) / 2 - 20;
+  const globeProjection = d3.geoOrthographic()
+    .translate([VB_W / 2, VB_H / 2])
+    .scale(GLOBE_BASE)
+    .clipAngle(90);
+  function applyGlobe() {
+    globeProjection.rotate(app.globe.rot).scale(GLOBE_BASE * app.globe.k);
+  }
+  applyGlobe();
+
+  let path = d3.geoPath(flatProjection);
+
+  const svg = d3.select("#map").append("svg")
+    .attr("viewBox", `0 0 ${VB_W} ${VB_H}`)
+    .attr("preserveAspectRatio", "xMidYMid meet");
+
+  const g = svg.append("g");
+
+  const spherePath = g.append("path")
+    .datum({ type: "Sphere" })
+    .attr("stroke-width", 1)
+    .attr("vector-effect", "non-scaling-stroke");
+
+  const graticulePath = g.append("path")
+    .datum(d3.geoGraticule10())
+    .attr("fill", "none")
+    .attr("stroke", "rgba(255,255,255,.45)")
+    .attr("stroke-width", 0.5)
+    .attr("vector-effect", "non-scaling-stroke")
+    .style("pointer-events", "none");
+
+  const countryPaths = g.append("g").selectAll("path")
+    .data(countries).join("path")
+    .attr("class", "country")
+    .attr("stroke", "#fff")
+    .attr("stroke-width", 0.5)
+    .attr("vector-effect", "non-scaling-stroke");
+
+  const statePaths = g.append("g").selectAll("path")
+    .data(states).join("path")
+    .attr("class", "state")
+    .attr("stroke", "#fff")
+    .attr("stroke-width", 0.4)
+    .attr("vector-effect", "non-scaling-stroke");
+
+  function redrawPaths() {
+    spherePath.attr("d", path);
+    graticulePath.attr("d", path);
+    countryPaths.attr("d", path);
+    statePaths.attr("d", path);
+  }
+  let rafPending = false;
+  function scheduleRedraw() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; redrawPaths(); });
+  }
+
+  /* Tooltip */
+  const tooltip = d3.select("#tooltip");
+  function bindHover(sel, nameFn) {
+    sel.on("mousemove", function (event, d) {
+      tooltip.style("opacity", 1)
+        .style("left", (event.offsetX + 14) + "px")
+        .style("top", (event.offsetY - 8) + "px")
+        .text(nameFn(d));
+    }).on("mouseleave", () => tooltip.style("opacity", 0));
+  }
+  bindHover(countryPaths, d => d.properties.name);
+  bindHover(statePaths, d => d.properties.name + " (US)");
+
+  /* Click to toggle (ignore clicks that were pans) */
+  countryPaths.on("click", function (event, d) {
+    if (event.defaultPrevented) return;
+    if (String(d.id) === USA_ID) return; // USA is toggled state-by-state
+    toggle(app.visitedCountries, countryKey(d));
+  });
+  statePaths.on("click", function (event, d) {
+    if (event.defaultPrevented) return;
+    toggle(app.visitedStates, stateKey(d));
+  });
+
+  function toggle(set, key) {
+    set.has(key) ? set.delete(key) : set.add(key);
+    save();
+    refresh();
+  }
+
+  /* ----- Interactions: flat = pan/zoom, globe = rotate/zoom ----- */
+  const zoom = d3.zoom()
+    .scaleExtent([1, 14])
+    .translateExtent([[0, 0], [VB_W, VB_H]])
+    .on("zoom", (event) => g.attr("transform", event.transform));
+
+  function rotateGlobe(dx, dy) { // deltas in viewBox units
+    const sens = 75 / (GLOBE_BASE * app.globe.k);
+    const r = app.globe.rot;
+    r[0] += dx * sens;
+    r[1] = Math.max(-90, Math.min(90, r[1] - dy * sens));
+    applyGlobe();
+    scheduleRedraw();
+    saveSoon();
+  }
+  function setGlobeK(k) {
+    app.globe.k = Math.max(0.7, Math.min(10, k));
+    applyGlobe();
+    scheduleRedraw();
+    saveSoon();
+  }
+  const globeDrag = d3.drag()
+    .on("drag", (event) => rotateGlobe(event.dx, event.dy));
+
+  /* Wheel: two-finger trackpad scroll pans (flat) / spins (globe); pinch,
+     Ctrl/Cmd+scroll, or a discrete mouse wheel zooms. Mouse wheels report
+     line-mode or large integer vertical-only deltas — that's the heuristic. */
+  function normalizedDeltaY(e) {
+    return e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  }
+  function isZoomGesture(e) {
+    if (e.ctrlKey || e.metaKey) return true; // pinch arrives as ctrl+wheel
+    if (e.deltaMode !== 0) return true;      // line/page scrolling = real mouse wheel
+    return e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40;
+  }
+  function onWheel(e) {
+    e.preventDefault();
+    const cssToVb = VB_W / svg.node().clientWidth;
+    if (isZoomGesture(e)) {
+      const factor = Math.pow(2, -normalizedDeltaY(e) * (e.ctrlKey || e.metaKey ? 0.008 : 0.002));
+      if (app.mode === "flat") {
+        zoom.scaleBy(svg, factor, d3.pointer(e, svg.node()));
+      } else {
+        setGlobeK(app.globe.k * factor);
+      }
+    } else {
+      const dx = e.deltaX * cssToVb, dy = normalizedDeltaY(e) * cssToVb;
+      if (app.mode === "flat") {
+        const t = d3.zoomTransform(svg.node());
+        zoom.translateBy(svg, -dx / t.k, -dy / t.k);
+      } else {
+        rotateGlobe(-dx, -dy);
+      }
+    }
+  }
+  svg.node().addEventListener("wheel", onWheel, { passive: false });
+
+  /* Mode switching */
+  const hintEl = document.getElementById("mapHint");
+  let flatTransform = d3.zoomIdentity;
+
+  function setMode(m) {
+    if (app.mode === "flat") flatTransform = d3.zoomTransform(svg.node());
+    app.mode = m;
+    document.querySelectorAll(".mode-btn").forEach(b =>
+      b.classList.toggle("active", b.dataset.mode === m));
+    if (m === "flat") {
+      svg.on(".drag", null);
+      svg.call(zoom).on("wheel.zoom", null); // wheel handled by onWheel above
+      svg.call(zoom.transform, flatTransform);
+      path = d3.geoPath(flatProjection);
+      hintEl.textContent = "Drag or scroll to pan · pinch or wheel to zoom · click to mark visited";
+    } else {
+      svg.on(".zoom", null);
+      g.attr("transform", null);
+      svg.call(globeDrag);
+      applyGlobe();
+      path = d3.geoPath(globeProjection);
+      hintEl.textContent = "Drag or scroll to spin the globe · pinch or wheel to zoom · click to mark visited";
+    }
+    graticulePath.style("display", m === "globe" ? null : "none");
+    redrawPaths();
+    refresh();
+    save();
+  }
+  document.querySelectorAll(".mode-btn").forEach(b =>
+    b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  document.getElementById("zoomReset").addEventListener("click", () => {
+    if (app.mode === "flat") {
+      svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+    } else {
+      app.globe.rot = [0, 0];
+      app.globe.k = 1;
+      applyGlobe();
+      redrawPaths();
+      save();
+    }
+  });
+
+  /* ---------------- Sidebar: lists ---------------- */
+  const listEl = document.getElementById("placeList");
+  const searchEl = document.getElementById("searchInput");
+
+  const countryItems = countries
+    .filter(f => String(f.id) !== USA_ID)
+    .map(f => ({ key: countryKey(f), name: f.properties.name, set: () => app.visitedCountries }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const stateItems = states
+    .map(f => ({ key: stateKey(f), name: f.properties.name, set: () => app.visitedStates }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function renderList() {
+    const q = searchEl.value.trim().toLowerCase();
+    const items = (app.tab === "countries" ? countryItems : stateItems)
+      .filter(it => !q || it.name.toLowerCase().includes(q));
+    listEl.innerHTML = "";
+    for (const it of items) {
+      const li = document.createElement("li");
+      li.dataset.key = it.key;
+      if (it.set().has(it.key)) li.classList.add("visited");
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      li.appendChild(dot);
+      li.appendChild(document.createTextNode(it.name));
+      li.addEventListener("click", () => toggle(it.set(), it.key));
+      listEl.appendChild(li);
+    }
+  }
+
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    app.tab = t.dataset.tab;
+    renderList();
+  }));
+  searchEl.addEventListener("input", renderList);
+
+  /* ---------------- Sidebar: colors & title ---------------- */
+  const visitedInput = document.getElementById("visitedColor");
+  const landInput = document.getElementById("landColor");
+  const oceanInput = document.getElementById("oceanColor");
+  const titleInput = document.getElementById("titleInput");
+
+  visitedInput.value = app.colors.visited;
+  landInput.value = app.colors.land;
+  oceanInput.value = app.colors.ocean;
+  titleInput.value = app.title;
+
+  visitedInput.addEventListener("input", () => { app.colors.visited = visitedInput.value; save(); refresh(); });
+  landInput.addEventListener("input", () => { app.colors.land = landInput.value; save(); refresh(); });
+  oceanInput.addEventListener("input", () => { app.colors.ocean = oceanInput.value; save(); refresh(); });
+  titleInput.addEventListener("input", () => { app.title = titleInput.value; save(); });
+
+  const SWATCHES = ["#2a9d8f", "#e76f51", "#3a86ff", "#8338ec", "#d81b60", "#2f9e44"];
+  const swWrap = document.getElementById("swatches");
+  for (const c of SWATCHES) {
+    const s = document.createElement("div");
+    s.className = "swatch";
+    s.style.background = c;
+    s.title = c;
+    s.addEventListener("click", () => {
+      app.colors.visited = c;
+      visitedInput.value = c;
+      save();
+      refresh();
+    });
+    swWrap.appendChild(s);
+  }
+
+  /* ---------------- Refresh everything ---------------- */
+  const statsEl = document.getElementById("stats");
+
+  function countryFill(d) {
+    if (String(d.id) === USA_ID) return app.colors.land; // states drawn on top
+    return app.visitedCountries.has(countryKey(d)) ? app.colors.visited : app.colors.land;
+  }
+  function stateFill(d) {
+    return app.visitedStates.has(stateKey(d)) ? app.colors.visited : app.colors.land;
+  }
+  function continentCount() {
+    const s = new Set();
+    for (const k of app.visitedCountries) {
+      const c = CONTINENT[k];
+      if (c) s.add(c);
+    }
+    if (app.visitedStates.size > 0) s.add("North America"); // via the USA
+    return s.size;
+  }
+
+  function refresh() {
+    const globe = app.mode === "globe";
+    // flat: ocean fills the whole panel edge-to-edge; globe: ocean disc on a neutral backdrop
+    svg.style("background", globe ? GLOBE_BACKDROP : app.colors.ocean);
+    spherePath
+      .attr("fill", app.colors.ocean)
+      .attr("stroke", globe ? "#b9c6d3" : "none");
+    countryPaths.attr("fill", countryFill);
+    statePaths.attr("fill", stateFill);
+    document.documentElement.style.setProperty("--visited-color", app.colors.visited);
+    for (const li of listEl.children) {
+      const k = li.dataset.key;
+      const visited = k[0] === "c" ? app.visitedCountries.has(k) : app.visitedStates.has(k);
+      li.classList.toggle("visited", visited);
+    }
+    const nc = app.visitedCountries.size + (app.visitedStates.size > 0 ? 1 : 0);
+    const ns = app.visitedStates.size;
+    statsEl.innerHTML = `<b>${nc}</b> countries &middot; <b>${ns}</b> US states &middot; <b>${continentCount()}</b>/7 continents`;
+  }
+
+  /* ---------------- Reset ---------------- */
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    if (!confirm("Clear all visited places?")) return;
+    app.visitedCountries.clear();
+    app.visitedStates.clear();
+    save();
+    refresh();
+    renderList();
+  });
+
+  /* ---------------- PNG export (1920x1080) ---------------- */
+  function buildExportSvg(W, H) {
+    const globe = app.mode === "globe";
+    let proj;
+    if (globe) {
+      const r = Math.min(W - 80, H - 180) / 2;
+      proj = d3.geoOrthographic()
+        .rotate([...app.globe.rot])
+        .clipAngle(90)
+        .translate([W / 2, 120 + (H - 160) / 2])
+        .scale(r);
+    } else {
+      proj = d3.geoNaturalEarth1();
+      proj.fitExtent([[24, 110], [W - 24, H - 40]], countriesFC);
+    }
+    const p = d3.geoPath(proj);
+
+    const NS = "http://www.w3.org/2000/svg";
+    const root = document.createElementNS(NS, "svg");
+    root.setAttribute("xmlns", NS);
+    root.setAttribute("width", W);
+    root.setAttribute("height", H);
+    root.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+    const bg = document.createElementNS(NS, "rect");
+    bg.setAttribute("width", W); bg.setAttribute("height", H);
+    bg.setAttribute("fill", globe ? GLOBE_BACKDROP : app.colors.ocean);
+    root.appendChild(bg);
+
+    const addPath = (d, fill, stroke, sw) => {
+      const el = document.createElementNS(NS, "path");
+      el.setAttribute("d", p(d) || "");
+      el.setAttribute("fill", fill);
+      el.setAttribute("stroke", stroke);
+      el.setAttribute("stroke-width", sw);
+      root.appendChild(el);
+    };
+    if (globe) {
+      addPath({ type: "Sphere" }, app.colors.ocean, "#b9c6d3", 2);
+      addPath(d3.geoGraticule10(), "none", "rgba(255,255,255,.45)", 1);
+    }
+    for (const f of countries) addPath(f, countryFill(f), "#ffffff", 0.8);
+    for (const f of states) addPath(f, stateFill(f), "#ffffff", 0.7);
+
+    const fontStack = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+    const addText = (str, x, y, size, weight, fill) => {
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", x); t.setAttribute("y", y);
+      t.setAttribute("font-family", fontStack);
+      t.setAttribute("font-size", size);
+      t.setAttribute("font-weight", weight);
+      t.setAttribute("fill", fill);
+      t.textContent = str;
+      root.appendChild(t);
+    };
+    const nc = app.visitedCountries.size + (app.visitedStates.size > 0 ? 1 : 0);
+    const ns = app.visitedStates.size;
+    const subtitle = `${nc} countries` + (ns ? ` · ${ns} US states` : "")
+      + ` · ${continentCount()} of 7 continents`;
+    addText(app.title || "My Travel Map", 40, 62, 40, 700, "#1d2733");
+    addText(subtitle, 40, 94, 20, 500, "#5b6b7b");
+    return root;
+  }
+
+  function downloadPng() {
+    const W = 1920, H = 1080;
+    const node = buildExportSvg(W, H);
+    const svgStr = new XMLSerializer().serializeToString(node);
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(b => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(b);
+        a.download = "my-travel-map.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }, "image/png");
+    };
+    img.onerror = () => alert("Sorry, image export failed in this browser.");
+    img.src = url;
+  }
+  document.getElementById("downloadBtn").addEventListener("click", downloadPng);
+
+  /* ---------------- Init ---------------- */
+  setMode(app.mode);
+  renderList();
+})();
+</script>
+</body>
+</html>
